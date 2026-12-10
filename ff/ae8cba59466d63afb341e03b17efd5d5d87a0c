@@ -1,0 +1,55 @@
+pkg/upstream/upstream.go
+  s_db8b0d9ea9039e::t_33bbc969427f27 75,158-175,233,239-247,249-253,256,440-445,465-469
+plugin/executable/cache/cache.go
+  s_db8b0d9ea9039e::t_e15ea503698225 100-106
+coremain/run.go
+  s_db8b0d9ea9039e::t_e15ea503698225 86-112,142-149,164
+  s_db8b0d9ea9039e::t_b1e96132a9cb75 26
+pkg/upstream/utils.go
+  s_db8b0d9ea9039e::t_33bbc969427f27 23-24,29,105-124
+  s_db8b0d9ea9039e::t_f9c472ab3ad5bc 125-126
+plugin/data_provider/domain_set/domain_set.go
+  s_db8b0d9ea9039e::t_b1e96132a9cb75 40-42,47
+  s_db8b0d9ea9039e::t_bb37118c2e647a 26,46,48,61-62,66-82,89,99
+plugin/data_provider/iface.go
+  s_db8b0d9ea9039e::t_bb37118c2e647a 23-26,29,39-54
+  s_db8b0d9ea9039e::t_cd88c89c39f12d 55
+coremain/mosdns.go
+  s_db8b0d9ea9039e::t_b1e96132a9cb75 40-41
+  s_db8b0d9ea9039e::t_e15ea503698225 34,42,59-62,64-73,81,123-125,129-153
+  s_db8b0d9ea9039e::t_cfadf3db42ea45 154
+plugin/server/quic_server/quic_server.go
+  s_db8b0d9ea9039e::t_e15ea503698225 91-98
+  s_db8b0d9ea9039e::t_5abe929403a6c7 66-70
+plugin/server/tcp_server/tcp_server.go
+  s_db8b0d9ea9039e::t_e15ea503698225 98-100
+  s_db8b0d9ea9039e::t_5abe929403a6c7 67-71
+plugin/server/udp_server/udp_server.go
+  s_db8b0d9ea9039e::t_5abe929403a6c7 60-64
+  s_db8b0d9ea9039e::t_e15ea503698225 73-80
+plugin/server/http_server/http_server.go
+  s_db8b0d9ea9039e::t_5abe929403a6c7 24,72-76
+  s_db8b0d9ea9039e::t_e15ea503698225 104-112
+plugin/data_provider/ip_set/ip_set.go
+  s_db8b0d9ea9039e::t_bb37118c2e647a 28,46-49,51-52,64-65,69,72-77,79-87,95
+  s_db8b0d9ea9039e::t_b1e96132a9cb75 43-45,50
+plugin/server/server_utils/handler.go
+  s_db8b0d9ea9039e::t_5abe929403a6c7 24,32-44
+  s_db8b0d9ea9039e::t_80fc9310f9c53f 45
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "ffae8cba59466d63afb341e03b17efd5d5d87a0c",
+  "prompts": {},
+  "sessions": {
+    "s_db8b0d9ea9039e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a253f8-16e3-7452-a871-c3552827e03f",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "张大炮 <dujian0327@gmail.com>"
+    }
+  }
+}
