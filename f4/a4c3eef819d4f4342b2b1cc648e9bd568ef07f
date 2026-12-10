@@ -1,0 +1,35 @@
+plugin/executable/sequence/fallback/fallback.go
+  s_db8b0d9ea9039e::t_2095df61d7a326 110,125,130,161,169,176-177,180
+  s_db8b0d9ea9039e::t_395af827c63cb6 156
+  s_e64e11a3eb70df::t_ca38d9bf92cdee 154-155
+pkg/query_context/context.go
+  s_db8b0d9ea9039e::t_2095df61d7a326 136-143
+pkg/upstream/upstream.go
+  s_db8b0d9ea9039e::t_2095df61d7a326 401
+pkg/upstream/utils.go
+  s_db8b0d9ea9039e::t_2095df61d7a326 97
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "f4a4c3eef819d4f4342b2b1cc648e9bd568ef07f",
+  "prompts": {},
+  "sessions": {
+    "s_db8b0d9ea9039e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a253f8-16e3-7452-a871-c3552827e03f",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "张大炮 <dujian0327@gmail.com>"
+    },
+    "s_e64e11a3eb70df": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1f398-56f1-7602-8868-d6438528791e",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "张大炮 <dujian0327@gmail.com>"
+    }
+  }
+}
