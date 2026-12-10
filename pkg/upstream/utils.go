@@ -20,10 +20,13 @@
 package upstream
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"net"
 	"net/netip"
 	"strconv"
+	"time"
 )
 
 type socketOpts struct {
@@ -97,6 +100,28 @@ func tryTrimIpv6Brackets(s string) string {
 		return s[1 : len(s)-1]
 	}
 	return s
+}
+
+func dialDoHAddresses[T any](ctx context.Context, addrs []netip.AddrPort, dial func(context.Context, netip.AddrPort) (T, error)) (T, error) {
+	// Keep dial failover within the forward plugin's five-second query timeout.
+	ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
+	defer cancel()
+	deadline, _ := ctx.Deadline()
+	var dialErrors []error
+	for i, addr := range addrs {
+		attempt, stop := context.WithTimeout(ctx, time.Until(deadline)/time.Duration(len(addrs)-i))
+		conn, err := dial(attempt, addr)
+		stop()
+		if err == nil {
+			return conn, nil
+		}
+		dialErrors = append(dialErrors, fmt.Errorf("dial %s: %w", addr, err))
+		if ctx.Err() != nil {
+			break
+		}
+	}
+	var zero T
+	return zero, errors.Join(dialErrors...)
 }
 
 func msgTruncated(b []byte) bool {

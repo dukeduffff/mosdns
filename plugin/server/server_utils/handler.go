@@ -21,12 +21,27 @@ package server_utils
 
 import (
 	"fmt"
+	"net"
 
 	"github.com/IrineSistiana/mosdns/v5/coremain"
 	"github.com/IrineSistiana/mosdns/v5/pkg/server"
 	"github.com/IrineSistiana/mosdns/v5/pkg/server_handler"
 	"github.com/IrineSistiana/mosdns/v5/plugin/executable/sequence"
 )
+
+// CheckListenAddr resolves a stream listen address without binding it.
+func CheckListenAddr(network, addr string) error {
+	var err error
+	if network == "unix" {
+		_, err = net.ResolveUnixAddr(network, addr)
+	} else {
+		_, err = net.ResolveTCPAddr(network, addr)
+	}
+	if err != nil {
+		return fmt.Errorf("invalid listen address: %w", err)
+	}
+	return nil
+}
 
 func NewHandler(bp *coremain.BP, entry string) (server.Handler, error) {
 	p := bp.M().GetPlugin(entry)

@@ -57,13 +57,25 @@ func (s *UdpServer) Close() error {
 }
 
 func Init(bp *coremain.BP, args any) (any, error) {
-	return StartServer(bp, args.(*Args))
+	server, err := StartServer(bp, args.(*Args))
+	if bp.M().CheckOnly() {
+		return nil, err
+	}
+	return server, err
 }
 
 func StartServer(bp *coremain.BP, args *Args) (*UdpServer, error) {
 	dh, err := server_utils.NewHandler(bp, args.Entry)
 	if err != nil {
 		return nil, fmt.Errorf("failed to init dns handler, %w", err)
+	}
+
+	if bp.M().CheckOnly() {
+		_, err := net.ResolveUDPAddr("udp", args.Listen)
+		if err != nil {
+			return nil, fmt.Errorf("invalid listen address: %w", err)
+		}
+		return nil, nil
 	}
 
 	socketOpt := server_utils.ListenerSocketOpts{

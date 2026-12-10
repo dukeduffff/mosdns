@@ -97,7 +97,13 @@ type Cache struct {
 }
 
 func Init(bp *coremain.BP, args any) (any, error) {
-	c := NewCache(args.(*Args), Opts{
+	cacheArgs := args.(*Args)
+	if bp.M().CheckOnly() {
+		checkArgs := *cacheArgs
+		checkArgs.DumpFile = ""
+		cacheArgs = &checkArgs
+	}
+	c := NewCache(cacheArgs, Opts{
 		Logger:     bp.L(),
 		MetricsTag: bp.Tag(),
 	})

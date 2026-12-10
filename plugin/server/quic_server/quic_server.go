@@ -63,7 +63,11 @@ func (s *QuicServer) Close() error {
 }
 
 func Init(bp *coremain.BP, args any) (any, error) {
-	return StartServer(bp, args.(*Args))
+	server, err := StartServer(bp, args.(*Args))
+	if bp.M().CheckOnly() {
+		return nil, err
+	}
+	return server, err
 }
 
 func StartServer(bp *coremain.BP, args *Args) (*QuicServer, error) {
@@ -83,6 +87,14 @@ func StartServer(bp *coremain.BP, args *Args) (*QuicServer, error) {
 		return nil, fmt.Errorf("failed to read tls cert, %w", err)
 	}
 	tlsConfig.NextProtos = []string{"doq"}
+
+	if bp.M().CheckOnly() {
+		_, err := net.ResolveUDPAddr("udp", args.Listen)
+		if err != nil {
+			return nil, fmt.Errorf("invalid listen address: %w", err)
+		}
+		return nil, nil
+	}
 
 	uc, err := net.ListenPacket("udp", args.Listen)
 	if err != nil {

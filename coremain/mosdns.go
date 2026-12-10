@@ -31,13 +31,15 @@ import (
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"go.uber.org/zap"
 	"io"
+	"net"
 	"net/http"
 	"net/http/pprof"
 )
 
 type Mosdns struct {
-	logger  *zap.Logger // non-nil logger.
-	geodata GeodataConfig
+	logger    *zap.Logger // non-nil logger.
+	geodata   GeodataConfig
+	checkOnly bool
 
 	// Plugins
 	plugins map[string]any
@@ -54,8 +56,21 @@ func (m *Mosdns) Geodata() GeodataConfig {
 
 // NewMosdns initializes a mosdns instance and its plugins.
 func NewMosdns(cfg *Config) (*Mosdns, error) {
+	return newMosdns(cfg, false)
+}
+
+func newMosdns(cfg *Config, checkOnly bool) (*Mosdns, error) {
 	// Init logger.
-	lg, err := mlog.NewLogger(cfg.Log)
+	logCfg := cfg.Log
+	if checkOnly {
+		logCfg.File = ""
+		if cfg.API.HTTP != "" {
+			if _, err := net.ResolveTCPAddr("tcp", cfg.API.HTTP); err != nil {
+				return nil, fmt.Errorf("invalid API listen address: %w", err)
+			}
+		}
+	}
+	lg, err := mlog.NewLogger(logCfg)
 	if err != nil {
 		return nil, fmt.Errorf("failed to init logger: %w", err)
 	}
@@ -63,6 +78,7 @@ func NewMosdns(cfg *Config) (*Mosdns, error) {
 	m := &Mosdns{
 		logger:     lg,
 		geodata:    cfg.Geodata,
+		checkOnly:  checkOnly,
 		plugins:    make(map[string]any),
 		httpMux:    chi.NewRouter(),
 		metricsReg: newMetricsReg(),
@@ -70,28 +86,6 @@ func NewMosdns(cfg *Config) (*Mosdns, error) {
 	}
 	// This must be called after m.httpMux and m.metricsReg been set.
 	m.initHttpMux()
-
-	// Start http api server
-	if httpAddr := cfg.API.HTTP; len(httpAddr) > 0 {
-		httpServer := &http.Server{
-			Addr:    httpAddr,
-			Handler: m.httpMux,
-		}
-		m.sc.Attach(func(done func(), closeSignal <-chan struct{}) {
-			defer done()
-			errChan := make(chan error, 1)
-			go func() {
-				m.logger.Info("starting api http server", zap.String("addr", httpAddr))
-				errChan <- httpServer.ListenAndServe()
-			}()
-			select {
-			case err := <-errChan:
-				m.sc.SendCloseSignal(err)
-			case <-closeSignal:
-				_ = httpServer.Close()
-			}
-		})
-	}
 
 	// Load plugins.
 
@@ -126,7 +120,36 @@ func NewMosdns(cfg *Config) (*Mosdns, error) {
 	}
 	m.logger.Info("all plugins are loaded")
 
+	if !checkOnly && cfg.API.HTTP != "" {
+		m.startAPI(cfg.API.HTTP)
+	}
 	return m, nil
+}
+
+// CheckOnly reports whether plugins are being initialized for configuration validation.
+func (m *Mosdns) CheckOnly() bool {
+	return m.checkOnly
+}
+
+func (m *Mosdns) startAPI(httpAddr string) {
+	httpServer := &http.Server{
+		Addr:    httpAddr,
+		Handler: m.httpMux,
+	}
+	m.sc.Attach(func(done func(), closeSignal <-chan struct{}) {
+		defer done()
+		errChan := make(chan error, 1)
+		go func() {
+			m.logger.Info("starting api http server", zap.String("addr", httpAddr))
+			errChan <- httpServer.ListenAndServe()
+		}()
+		select {
+		case err := <-errChan:
+			m.sc.SendCloseSignal(err)
+		case <-closeSignal:
+			_ = httpServer.Close()
+		}
+	})
 }
 
 // NewTestMosdnsWithPlugins returns a mosdns instance for testing.

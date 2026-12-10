@@ -23,6 +23,7 @@ import (
 	"bytes"
 	"fmt"
 	"os"
+	"sync/atomic"
 
 	"github.com/IrineSistiana/mosdns/v5/coremain"
 	"github.com/IrineSistiana/mosdns/v5/pkg/geodata"
@@ -36,11 +37,15 @@ func init() {
 	coremain.RegNewPluginFunc(PluginType, Init, func() any { return new(Args) })
 }
 
-func Init(bp *coremain.BP, args any) (any, error) {
-	m, err := NewDomainSet(bp, args.(*Args))
+func Init(bp *coremain.BP, v any) (any, error) {
+	args := v.(*Args)
+	m, err := NewDomainSet(bp, args)
 	if err != nil {
 		return nil, err
 	}
+	data_provider.RegisterReloadAPI(bp, func() error {
+		return m.reload(args, bp.M().Geodata().GeoSite)
+	})
 	return m, nil
 }
 
@@ -53,23 +58,36 @@ type Args struct {
 var _ data_provider.DomainMatcherProvider = (*DomainSet)(nil)
 
 type DomainSet struct {
-	mg []domain.Matcher[struct{}]
+	local atomic.Pointer[domain.MixMatcher[struct{}]]
+	sets  MatcherGroup
 }
 
 func (d *DomainSet) GetDomainMatcher() domain.Matcher[struct{}] {
-	return MatcherGroup(d.mg)
+	return d
+}
+
+func (d *DomainSet) Match(name string) (struct{}, bool) {
+	if _, ok := d.local.Load().Match(name); ok {
+		return struct{}{}, true
+	}
+	return d.sets.Match(name)
+}
+
+func (d *DomainSet) reload(args *Args, geositePath string) error {
+	m, err := LoadMatcher(args.Exps, args.Files, geositePath)
+	if err != nil {
+		return err
+	}
+	d.local.Store(m)
+	return nil
 }
 
 // NewDomainSet inits a DomainSet from given args.
 func NewDomainSet(bp *coremain.BP, args *Args) (*DomainSet, error) {
 	ds := &DomainSet{}
 
-	m, err := LoadMatcher(args.Exps, args.Files, bp.M().Geodata().GeoSite)
-	if err != nil {
+	if err := ds.reload(args, bp.M().Geodata().GeoSite); err != nil {
 		return nil, err
-	}
-	if m.Len() > 0 {
-		ds.mg = append(ds.mg, m)
 	}
 
 	for _, tag := range args.Sets {
@@ -78,7 +96,7 @@ func NewDomainSet(bp *coremain.BP, args *Args) (*DomainSet, error) {
 			return nil, fmt.Errorf("%s is not a DomainMatcherProvider", tag)
 		}
 		m := provider.GetDomainMatcher()
-		ds.mg = append(ds.mg, m)
+		ds.sets = append(ds.sets, m)
 	}
 	return ds, nil
 }

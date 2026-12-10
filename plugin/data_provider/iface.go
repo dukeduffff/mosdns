@@ -20,8 +20,13 @@
 package data_provider
 
 import (
+	"net/http"
+	"sync"
+
+	"github.com/IrineSistiana/mosdns/v5/coremain"
 	"github.com/IrineSistiana/mosdns/v5/pkg/matcher/domain"
 	"github.com/IrineSistiana/mosdns/v5/pkg/matcher/netlist"
+	"github.com/go-chi/chi/v5"
 )
 
 type DomainMatcherProvider interface {
@@ -30,4 +35,21 @@ type DomainMatcherProvider interface {
 
 type IPMatcherProvider interface {
 	GetIPMatcher() netlist.Matcher
+}
+
+// RegisterReloadAPI exposes an explicit reload on the existing admin server.
+func RegisterReloadAPI(bp *coremain.BP, reload func() error) {
+	var mu sync.Mutex
+	r := chi.NewRouter()
+	r.Post("/reload", func(w http.ResponseWriter, _ *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+
+		if err := reload(); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
+	bp.RegAPI(r)
 }

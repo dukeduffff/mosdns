@@ -22,8 +22,8 @@ package coremain
 import (
 	"fmt"
 	"github.com/IrineSistiana/mosdns/v5/mlog"
-	"github.com/kardianos/service"
 	"github.com/go-viper/mapstructure/v2"
+	"github.com/kardianos/service"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 	"go.uber.org/zap"
@@ -83,6 +83,33 @@ func init() {
 	fs.BoolVar(&sf.asService, "as-service", false, "start as a service")
 	_ = fs.MarkHidden("as-service")
 
+	var checkFlags serverFlags
+	checkCmd := &cobra.Command{
+		Use:          "check",
+		Short:        "Check configuration without starting DNS or API listeners.",
+		Args:         cobra.NoArgs,
+		SilenceUsage: true,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			cfg, err := loadServerConfig(&checkFlags)
+			if err != nil {
+				return err
+			}
+			m, err := newMosdns(cfg, true)
+			if err != nil {
+				return err
+			}
+			m.CloseWithErr(nil)
+			if err := m.GetSafeClose().WaitClosed(); err != nil {
+				return err
+			}
+			_, err = fmt.Fprintln(cmd.OutOrStdout(), "configuration is valid")
+			return err
+		},
+	}
+	checkCmd.Flags().StringVarP(&checkFlags.c, "config", "c", "", "config file")
+	checkCmd.Flags().StringVarP(&checkFlags.dir, "dir", "d", "", "working dir")
+	rootCmd.AddCommand(checkCmd)
+
 	serviceCmd := &cobra.Command{
 		Use:   "service",
 		Short: "Manage mosdns as a system service.",
@@ -112,6 +139,14 @@ func NewServer(sf *serverFlags) (*Mosdns, error) {
 		runtime.GOMAXPROCS(sf.cpu)
 	}
 
+	cfg, err := loadServerConfig(sf)
+	if err != nil {
+		return nil, err
+	}
+	return NewMosdns(cfg)
+}
+
+func loadServerConfig(sf *serverFlags) (*Config, error) {
 	if len(sf.dir) > 0 {
 		err := os.Chdir(sf.dir)
 		if err != nil {
@@ -126,7 +161,7 @@ func NewServer(sf *serverFlags) (*Mosdns, error) {
 	}
 	mlog.L().Info("main config loaded", zap.String("file", fileUsed))
 
-	return NewMosdns(cfg)
+	return cfg, nil
 }
 
 // loadConfig load a config from a file. If filePath is empty, it will

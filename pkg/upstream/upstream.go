@@ -72,6 +72,7 @@ type Opt struct {
 	// the address inferred from upstream url.
 	// It won't affect high level layers. (e.g. SNI, HTTP HOST header won't be changed).
 	// Can be an IP or a domain. Port is optional.
+	// DoH also accepts a comma-separated list of IPs in dial order.
 	// Tips: If the upstream url host is a domain, specific an IP address
 	// here can skip resolving ip of this domain.
 	DialAddr string
@@ -154,6 +155,24 @@ func NewUpstream(addr string, opt Opt) (_ Upstream, err error) {
 		addrURL.Scheme = "https"
 		opt.EnableHTTP3 = true
 	}
+	var dohAddrs []netip.AddrPort
+	if strings.Contains(opt.DialAddr, ",") {
+		if addrURL.Scheme != "https" {
+			return nil, errors.New("multiple dial_addr values require a DoH upstream")
+		}
+		for _, value := range strings.Split(opt.DialAddr, ",") {
+			value = strings.TrimSpace(value)
+			host, port, err := parseDialAddr("", value, 443)
+			if err != nil {
+				return nil, fmt.Errorf("invalid DoH dial_addr %q: %w", value, err)
+			}
+			ip, err := netip.ParseAddr(tryTrimIpv6Brackets(host))
+			if err != nil {
+				return nil, fmt.Errorf("invalid DoH dial_addr %q: %w", value, err)
+			}
+			dohAddrs = append(dohAddrs, netip.AddrPortFrom(ip, port))
+		}
+	}
 
 	// If host is a ipv6 without port, it will be in []. This will cause err when
 	// split and join address and port. Try to remove brackets now.
@@ -211,22 +230,30 @@ func NewUpstream(addr string, opt Opt) (_ Upstream, err error) {
 	}
 
 	newTcpDialer := func(dialAddrMustBeIp bool, defaultPort uint16) (func(ctx context.Context) (net.Conn, error), error) {
-		host, port, err := parseDialAddr(addrUrlHost, opt.DialAddr, defaultPort)
-		if err != nil {
-			return nil, err
-		}
-
-		// Socks5 enabled.
+		dialTCP := dialer.DialContext
 		if s5Addr := opt.Socks5; len(s5Addr) > 0 {
 			socks5Dialer, err := proxy.SOCKS5("tcp", s5Addr, nil, dialer)
 			if err != nil {
 				return nil, fmt.Errorf("failed to init socks5 dialer: %w", err)
 			}
+			dialTCP = socks5Dialer.(proxy.ContextDialer).DialContext
+		}
+		if len(dohAddrs) > 0 {
+			return func(ctx context.Context) (net.Conn, error) {
+				return dialDoHAddresses(ctx, dohAddrs, func(ctx context.Context, addr netip.AddrPort) (net.Conn, error) {
+					return dialTCP(ctx, "tcp", addr.String())
+				})
+			}, nil
+		}
 
-			contextDialer := socks5Dialer.(proxy.ContextDialer)
+		host, port, err := parseDialAddr(addrUrlHost, opt.DialAddr, defaultPort)
+		if err != nil {
+			return nil, err
+		}
+		if opt.Socks5 != "" {
 			dialAddr := net.JoinHostPort(host, strconv.Itoa(int(port)))
 			return func(ctx context.Context) (net.Conn, error) {
-				return contextDialer.DialContext(ctx, "tcp", dialAddr)
+				return dialTCP(ctx, "tcp", dialAddr)
 			}, nil
 		}
 
@@ -410,9 +437,12 @@ func NewUpstream(addr string, opt Opt) (_ Upstream, err error) {
 		var t http.RoundTripper
 		var addonCloser io.Closer
 		if opt.EnableHTTP3 {
-			udpBootstrap, err := newUdpAddrResolveFunc(defaultPort)
-			if err != nil {
-				return nil, fmt.Errorf("failed to init udp addr bootstrap, %w", err)
+			var udpBootstrap func(context.Context) (*net.UDPAddr, error)
+			if len(dohAddrs) == 0 {
+				udpBootstrap, err = newUdpAddrResolveFunc(defaultPort)
+				if err != nil {
+					return nil, fmt.Errorf("failed to init udp addr bootstrap, %w", err)
+				}
 			}
 
 			lc := net.ListenConfig{Control: getSocketControlFunc(socketOpts{so_mark: opt.SoMark, bind_to_device: opt.BindToDevice})}
@@ -432,6 +462,11 @@ func NewUpstream(addr string, opt Opt) (_ Upstream, err error) {
 				TLSClientConfig: opt.TLSConfig,
 				QUICConfig:      quicConfig,
 				Dial: func(ctx context.Context, _ string, tlsCfg *tls.Config, cfg *quic.Config) (*quic.Conn, error) {
+					if len(dohAddrs) > 0 {
+						return dialDoHAddresses(ctx, dohAddrs, func(ctx context.Context, addr netip.AddrPort) (*quic.Conn, error) {
+							return quicTransport.Dial(ctx, net.UDPAddrFromAddrPort(addr), tlsCfg, cfg)
+						})
+					}
 					ua, err := udpBootstrap(ctx)
 					if err != nil {
 						return nil, err

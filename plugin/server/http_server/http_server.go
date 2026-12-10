@@ -21,6 +21,7 @@ package tcp_server
 
 import (
 	"context"
+	"crypto/tls"
 	"fmt"
 	"net"
 	"net/http"
@@ -68,7 +69,11 @@ func (s *HttpServer) Close() error {
 }
 
 func Init(bp *coremain.BP, args any) (any, error) {
-	return StartServer(bp, args.(*Args))
+	server, err := StartServer(bp, args.(*Args))
+	if bp.M().CheckOnly() {
+		return nil, err
+	}
+	return server, err
 }
 
 func StartServer(bp *coremain.BP, args *Args) (*HttpServer, error) {
@@ -95,6 +100,15 @@ func StartServer(bp *coremain.BP, args *Args) (*HttpServer, error) {
 	listenerNetwork := "tcp"
 	if strings.HasPrefix(args.Listen, "@") {
 		listenerNetwork = "unix"
+	}
+	if bp.M().CheckOnly() {
+		if err := server_utils.CheckListenAddr(listenerNetwork, args.Listen); err != nil {
+			return nil, err
+		}
+		if len(args.Key)+len(args.Cert) > 0 {
+			return nil, server.LoadCert(new(tls.Config), args.Cert, args.Key)
+		}
+		return nil, nil
 	}
 	l, err := lc.Listen(context.Background(), listenerNetwork, args.Listen)
 	if err != nil {

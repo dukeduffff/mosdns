@@ -25,6 +25,7 @@ import (
 	"net/netip"
 	"os"
 	"strings"
+	"sync/atomic"
 
 	"github.com/IrineSistiana/mosdns/v5/coremain"
 	"github.com/IrineSistiana/mosdns/v5/pkg/geodata"
@@ -39,8 +40,16 @@ func init() {
 	coremain.RegNewPluginFunc(PluginType, Init, func() any { return new(Args) })
 }
 
-func Init(bp *coremain.BP, args any) (any, error) {
-	return NewIPSet(bp, args.(*Args))
+func Init(bp *coremain.BP, v any) (any, error) {
+	args := v.(*Args)
+	p, err := NewIPSet(bp, args)
+	if err != nil {
+		return nil, err
+	}
+	data_provider.RegisterReloadAPI(bp, func() error {
+		return p.reload(args, bp.M().Geodata().GeoIP)
+	})
+	return p, nil
 }
 
 type Args struct {
@@ -52,25 +61,38 @@ type Args struct {
 var _ data_provider.IPMatcherProvider = (*IPSet)(nil)
 
 type IPSet struct {
-	mg []netlist.Matcher
+	local atomic.Pointer[MatcherGroup]
+	sets  MatcherGroup
 }
 
 func (d *IPSet) GetIPMatcher() netlist.Matcher {
-	return MatcherGroup(d.mg)
+	return d
+}
+
+func (d *IPSet) Match(addr netip.Addr) bool {
+	return d.local.Load().Match(addr) || d.sets.Match(addr)
+}
+
+func (d *IPSet) reload(args *Args, geoipPath string) error {
+	mg, err := LoadMatchers(args.IPs, args.Files, geoipPath)
+	if err != nil {
+		return err
+	}
+	d.local.Store(&mg)
+	return nil
 }
 
 func NewIPSet(bp *coremain.BP, args *Args) (*IPSet, error) {
-	mg, err := LoadMatchers(args.IPs, args.Files, bp.M().Geodata().GeoIP)
-	if err != nil {
+	p := &IPSet{}
+	if err := p.reload(args, bp.M().Geodata().GeoIP); err != nil {
 		return nil, err
 	}
-	p := &IPSet{mg: mg}
 	for _, tag := range args.Sets {
 		provider, _ := bp.M().GetPlugin(tag).(data_provider.IPMatcherProvider)
 		if provider == nil {
 			return nil, fmt.Errorf("%s is not an IPMatcherProvider", tag)
 		}
-		p.mg = append(p.mg, provider.GetIPMatcher())
+		p.sets = append(p.sets, provider.GetIPMatcher())
 	}
 	return p, nil
 }

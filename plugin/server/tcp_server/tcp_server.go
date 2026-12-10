@@ -64,7 +64,11 @@ func (s *TcpServer) Close() error {
 }
 
 func Init(bp *coremain.BP, args any) (any, error) {
-	return StartServer(bp, args.(*Args))
+	server, err := StartServer(bp, args.(*Args))
+	if bp.M().CheckOnly() {
+		return nil, err
+	}
+	return server, err
 }
 
 func StartServer(bp *coremain.BP, args *Args) (*TcpServer, error) {
@@ -90,6 +94,9 @@ func StartServer(bp *coremain.BP, args *Args) (*TcpServer, error) {
 	listenerNetwork := "tcp"
 	if strings.HasPrefix(args.Listen, "@") {
 		listenerNetwork = "unix"
+	}
+	if bp.M().CheckOnly() {
+		return nil, server_utils.CheckListenAddr(listenerNetwork, args.Listen)
 	}
 	l, err := lc.Listen(context.Background(), listenerNetwork, args.Listen)
 	if err != nil {
