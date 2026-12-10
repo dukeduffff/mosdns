@@ -133,6 +133,14 @@ func (ctx *Context) SetResponse(m *dns.Msg) {
 	}
 }
 
+// TakeResponseFrom takes ownership of src's response and its EDNS0 options.
+// The caller must stop using src's response after this call.
+func (ctx *Context) TakeResponseFrom(src *Context) {
+	ctx.resp = src.resp
+	ctx.respOpt = src.respOpt
+	ctx.upstreamOpt = src.upstreamOpt
+}
+
 // R returns the response that will be sent to client. It might be nil.
 // Note: R does not have EDNS0. Caller MUST NOT add a dns.OPT into R.
 // Use RespOpt() instead.
